@@ -1,0 +1,16 @@
+{
+  "name": "it-asset-management-server",
+  "version": "1.0.0",
+  "description": "IT资产管理系统 - 后端服务",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "sql.js": "^1.14.1",
+    "xlsx": "^0.18.5"
+  }
+}

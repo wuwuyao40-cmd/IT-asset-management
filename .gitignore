@@ -1,0 +1,82 @@
+# ============================================================
+# IT 资产管理系统 —— 公开仓库净化规则
+# 原则：仓库内只有「能跑出空系统」的源码，不含任何真实数据与凭据
+# ============================================================
+
+# ---------- 依赖 ----------
+node_modules/
+*/node_modules/
+
+# ---------- 构建产物（6 套 dist 变体全部排除）----------
+client/dist/
+client/dist-*/
+client/dist.*/
+client/dist*.bak/
+
+# ---------- 数据库（红线：生产数据永不入库）----------
+server/db/*.db
+server/db/*.db-journal
+server/db/*.db-wal
+server/db/*.db-shm
+*.sqlite
+*.sqlite3
+
+# ---------- 凭据 / 环境变量 ----------
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*.p12
+deploy_key
+id_rsa*
+known_hosts
+
+# ---------- 项目记忆（含管理员口令、内网拓扑、服务器 IP）----------
+.workbuddy/
+
+# ---------- 一次性脚本与临时数据 ----------
+.tmp-archive/
+tmp_*.js
+tmp_*.json
+tmp_*.py
+
+# ---------- 含真实人事数据的清单 ----------
+非管理员账号清单_*.md
+资产导入异常清单_*.md
+资产导入跳过明细_*.md
+资产待确认清单_*.md
+配件联动校正明细_*.html
+
+# ---------- 静态预览页（内含真实姓名 / 内网 IP）----------
+*_静态预览.html
+
+# ---------- 含内网 IP / 口令的运维文档（脱敏后单独加入）----------
+IT资产管理系统_完整部署与变更文档.md
+server/DEPLOY.md
+DEPLOY_UBUNTU.md
+DEPLOY_QUICK.md
+RBAC权限模型部署报告.md
+处理方案与部署流程总览.md
+系统说明与变更记录.md
+USAGE.md
+code-review-*.md
+system-review-report.md
+系统完善度评估_*.md
+
+# ---------- 毕业论文（个人材料，不进代码仓库）----------
+paper/
+
+# ---------- 日志与系统噪音 ----------
+*.log
+npm-debug.log*
+logs/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 编辑器 ----------
+.vscode/
+.idea/
+*.swp
