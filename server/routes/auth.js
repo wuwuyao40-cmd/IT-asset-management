@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db/init');
 const { setSessionCookie, clearSessionCookie, requireAuth, requireAdmin } = require('../lib/auth');
-const { hashPassword, verifyPassword, isLegacy } = require('../lib/password');
+const { hashPassword, verifyPassword, isLegacy, passwordPolicyError } = require('../lib/password');
 
 // ============ 登录限流（内存态，2026-10-19 上线）============
 // 规则：同一 IP+用户名 连续失败 5 次 → 锁定 10 分钟（429）；登录成功即清零。
@@ -136,13 +136,8 @@ function canTouchUser(req, user_id) {
   return Number(user_id) === Number(req.user.uid) || req.user.role === 'admin';
 }
 
-// 新密码策略（2026-10-20 升级）：≥8 位且同时含字母和数字，且不能与原密码相同
-function passwordPolicyError(newPassword, oldPassword) {
-  if (!newPassword || newPassword.length < 8) return '新密码至少 8 位';
-  if (!/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) return '新密码需同时包含字母和数字';
-  if (oldPassword && newPassword === oldPassword) return '新密码不能与原密码相同';
-  return null;
-}
+// 密码策略已统一收敛至 lib/password.js 的 passwordPolicyError（2026-12-08），
+// 建号 / 重置 / 导入 / 自助改密 共用同一套规则，避免多处漂移。
 
 // 改密成功后的统一收尾：清强制改密标记 + 重发不含 mcp 的会话 Cookie
 function afterPasswordChanged(db, res, req, userId, newHash) {

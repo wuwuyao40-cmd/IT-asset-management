@@ -12,7 +12,7 @@
 
       <el-form :model="form" size="large" @submit.prevent="handleSubmit">
         <el-form-item label="原密码" required>
-          <el-input v-model="form.old_password" type="password" placeholder="初始密码为 123456" show-password autocomplete="off" />
+          <el-input v-model="form.old_password" type="password" placeholder="请输入管理员设置的初始密码" show-password autocomplete="off" />
         </el-form-item>
         <el-form-item label="新密码" required>
           <el-input v-model="form.new_password" type="password" placeholder="至少 8 位，需包含字母和数字" show-password autocomplete="off" />

@@ -13,7 +13,7 @@
           <el-input v-model="loginForm.name" placeholder="请输入您的姓名" autocomplete="off" />
         </el-form-item>
         <el-form-item label="密码" required>
-          <el-input v-model="loginForm.password" type="password" placeholder="默认密码 123456" show-password @keyup.enter="handleLogin" />
+          <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password @keyup.enter="handleLogin" />
         </el-form-item>
         <el-button type="primary" size="large" :loading="loading" @click="handleLogin" style="width:100%">登 录</el-button>
         <div style="text-align:center;margin-top:14px">

@@ -83,6 +83,9 @@
           <el-col :span="12"><el-form-item label="工号"><el-input v-model="form.job_number" /></el-form-item></el-col>
         </el-row>
         <el-form-item label="职位"><el-input v-model="form.position" /></el-form-item>
+        <el-form-item label="初始密码" v-if="!editId" required>
+          <el-input v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="至少 8 位，需同时包含字母和数字" />
+        </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12"><el-form-item label="角色">
             <el-select v-model="form.role" style="width:100%">
@@ -108,6 +111,7 @@
         <el-tab-pane name="csv">
           <template #label><el-icon style="vertical-align:-2px;margin-right:4px"><Document /></el-icon>上传 CSV 文件</template>
           <el-alert title="下载模板 → 用 Excel 填数据 → 保存为 CSV 或直接上传 .xlsx 文件" type="info" show-icon :closable="false" style="margin-bottom:12px" />
+          <el-alert title="密码列为必填：至少 8 位，需同时包含字母和数字；缺少或不合规的行将被跳过并回传原因" type="warning" show-icon :closable="false" style="margin-bottom:12px" />
           <el-button size="small" @click="downloadUserTemplate" style="margin-bottom:8px"><el-icon style="margin-right:4px"><Download /></el-icon>下载 CSV 模板</el-button>
           <div class="upload-area"
             @dragover.prevent="dragOver = true"
@@ -127,7 +131,7 @@
         </el-tab-pane>
         <el-tab-pane name="json">
           <template #label><el-icon style="vertical-align:-2px;margin-right:4px"><DocumentCopy /></el-icon>JSON 粘贴</template>
-          <el-input v-model="importJSON" type="textarea" :rows="8" placeholder='[{"name":"新用户","email":"new@company.com","department_id":1}]' style="font-family:monospace;font-size:12px" />
+          <el-input v-model="importJSON" type="textarea" :rows="8" placeholder='[{"name":"新用户","password":"Init@2026","email":"new@company.com","department_id":1}]' style="font-family:monospace;font-size:12px" />
         </el-tab-pane>
       </el-tabs>
       <template #footer>
@@ -222,7 +226,7 @@ function parsePerms(row) {
 function handleFileSelect(e){const f=e.target.files[0];if(f)importFile.value=f}
 function triggerFileInput(){fileInput.value?.click()}
 function handleFileDrop(e){dragOver.value=false;const f=e.dataTransfer.files[0];if(f&&(f.name.endsWith('.csv')||f.name.endsWith('.xlsx')||f.name.endsWith('.txt')))importFile.value=f;else ElMessage.warning('请上传 .csv 或 .xlsx 文件')}
-const form=ref({name:'',email:'',phone:'',department_id:null,job_number:'',position:'',role:'user',is_active:1})
+const form=ref({name:'',email:'',phone:'',department_id:null,job_number:'',position:'',role:'user',is_active:1,password:''})
 
 function search(){fetchData()}
 function resetSearch(){keyword.value='';departmentId.value='';statusFilter.value='';fetchData()}
@@ -237,7 +241,7 @@ async function fetchData(){
   loading.value=false
 }
 function editRow(row){editId.value=row.id;form.value={...row};showDialog.value=true}
-function resetForm(){form.value={name:'',email:'',phone:'',department_id:null,job_number:'',position:'',role:'user',is_active:1,status:'active'};editId.value=null}
+function resetForm(){form.value={name:'',email:'',phone:'',department_id:null,job_number:'',position:'',role:'user',is_active:1,status:'active',password:''};editId.value=null}
 // 打开离职清退弹窗：先拉取该人名下资产
 async function openDepartDialog(row){
   departUserRow.value=row; departAssets.value=[]; departing.value=false
@@ -264,6 +268,13 @@ async function handleReinstate(row){
 }
 async function handleSave(){
   if(!form.value.name){ElMessage.warning('请输入姓名');return}
+  // 2026-12-08：新增用户必须显式设置初始密码（已取消默认 123456）
+  if(!editId.value){
+    const pw=form.value.password||''
+    if(!pw){ElMessage.warning('请设置初始密码');return}
+    if(pw.length<8){ElMessage.warning('初始密码至少 8 位');return}
+    if(!/[A-Za-z]/.test(pw)||!/[0-9]/.test(pw)){ElMessage.warning('初始密码需同时包含字母和数字');return}
+  }
   saving.value=true
   try{
     const r=editId.value?await updateUser(editId.value,form.value):await createUser(form.value)
@@ -319,10 +330,17 @@ async function handleImport(){
 }
 
 async function handleResetPwd(row) {
-  ElMessageBox.prompt('请输入新密码（留空默认 123456）', '重置密码 - ' + row.name, {
-    confirmButtonText: '确认重置', cancelButtonText: '取消', inputType: 'password', inputPlaceholder: '留空则设为 123456'
+  ElMessageBox.prompt('请输入新密码（至少 8 位，需同时包含字母和数字）', '重置密码 - ' + row.name, {
+    confirmButtonText: '确认重置', cancelButtonText: '取消', inputType: 'password',
+    inputPlaceholder: '至少 8 位，需含字母和数字',
+    inputValidator: (v) => {
+      if (!v) return '请输入新密码'
+      if (String(v).length < 8) return '密码至少 8 位'
+      if (!/[A-Za-z]/.test(v) || !/[0-9]/.test(v)) return '需同时包含字母和数字'
+      return true
+    }
   }).then(async ({ value }) => {
-    const newPw = value || '123456'
+    const newPw = value
     try {
       const r = await api.put('/users/' + row.id + '/reset-password', { password: newPw })
       const d = r.data

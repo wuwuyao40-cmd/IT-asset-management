@@ -34,4 +34,16 @@ function isLegacy(stored) {
   return !!stored && !stored.startsWith(PREFIX);
 }
 
-module.exports = { hashPassword, verifyPassword, isLegacy };
+// 密码策略（2026-12-08 统一为单一真相源）：≥8 位且同时含字母与数字
+// 建号 / 重置密码 / 批量导入 / 用户自助改密 全部复用本函数，避免多处规则漂移
+// 返回 null 表示通过，否则返回中文错误文案
+function passwordPolicyError(pw, oldPw) {
+  if (!pw) return '请设置初始密码';
+  const s = String(pw);
+  if (s.length < 8) return '密码至少 8 位';
+  if (!/[A-Za-z]/.test(s) || !/[0-9]/.test(s)) return '密码需同时包含字母和数字';
+  if (oldPw && s === oldPw) return '新密码不能与原密码相同';
+  return null;
+}
+
+module.exports = { hashPassword, verifyPassword, isLegacy, passwordPolicyError };

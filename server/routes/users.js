@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { hashPassword } = require('../lib/password');
+const { hashPassword, passwordPolicyError } = require('../lib/password');
 const { requireAuth, requireAdmin, requirePerm, isAdmin } = require('../lib/auth');
 const { PERMISSIONS } = require('../lib/permissions');
 
@@ -63,9 +63,11 @@ router.post('/', (req, res) => {
     const db = getDb();
     const { name, email, phone, department_id, job_number, position, role, password } = req.body;
     if (!name) return res.status(400).json({ code: 400, message: '姓名不能为空' });
-    // 根因修复：新增用户必须写入 password_hash，缺省默认 123456（避免产生空哈希无法登录）
+    // 2026-12-08：取消隐式默认密码 123456 —— 建号必须显式设置初始密码，并满足统一密码策略
     // 2026-10-20：新建账号一律 must_change_password=1（创建者知道初始密码，首登强制改密）
-    const passwordHash = password ? hashPassword(password) : hashPassword('123456');
+    const pwErr = passwordPolicyError(password);
+    if (pwErr) return res.status(400).json({ code: 400, message: pwErr });
+    const passwordHash = hashPassword(password);
     const result = db.prepare("INSERT INTO users (name, email, phone, department_id, job_number, position, role, password_hash, must_change_password, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now','+8 hours'), datetime('now','+8 hours'))")
       .run(name, email || '', phone || '', department_id || null, job_number || '', position || '', role || 'user', passwordHash);
     res.json({ code: 200, message: '新增成功', data: { id: result.lastInsertRowid } });
@@ -144,7 +146,10 @@ router.delete('/:id', (req, res) => {
 router.put('/:id/reset-password', (req, res) => {
   try {
     const db = getDb();
-    const newPw = req.body.password || '123456';
+    // 2026-12-08：取消隐式默认密码 —— 重置密码必须显式指定并满足统一策略
+    const newPw = req.body.password;
+    const pwErr = passwordPolicyError(newPw);
+    if (pwErr) return res.status(400).json({ code: 400, message: pwErr });
     const hash = hashPassword(newPw);
     db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.params.id);
     res.json({ code: 200, message: '密码已重置为 ' + newPw });
@@ -251,11 +256,11 @@ router.get('/export/csv', (req, res) => {
 
 // 下载用户导入模板（CSV）
 router.get('/template', (req, res) => {
-  const header = '姓名,邮箱,手机,工号,职位,部门ID';
-  const sample = '新用户甲,ji@company.com,13800001111,J010,工程师,1';
+  const header = '姓名,密码,邮箱,手机,工号,职位,部门ID';
+  const sample = '新用户甲,Init@2026,ji@company.com,13800001111,J010,工程师,1';
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename=users-import-template.csv');
-  res.send('\uFEFF' + header + '\n' + sample + '\n\n# 部门ID 请参考部门管理页面中的ID');
+  res.send('\uFEFF' + header + '\n' + sample + '\n\n# 密码为必填列：至少 8 位，需同时包含字母和数字\n# 部门ID 请参考部门管理页面中的ID');
 });
 
 // CSV 批量导入用户
@@ -294,9 +299,12 @@ router.post('/batch-import-csv', (req, res) => {
         const vals = lines[i+1].split(',').map(v => v.trim().replace(/^"|"$/g, ''));
         const row = {}; header.forEach((h, idx) => { row[h] = vals[idx] || ''; });
         if (!row['姓名']) { errors.push(`第${i+2}行: 姓名不能为空`); continue; }
+        // 2026-12-08：CSV 的「密码」列必填，取消隐式默认 123456；单行不合规则跳过并回传原因
+        const rowPwErr = passwordPolicyError(row['密码']);
+        if (rowPwErr) { errors.push(`第${i+2}行(${row['姓名']}): ${rowPwErr}`); continue; }
         try {
           db.prepare("INSERT INTO users (name, email, phone, job_number, position, department_id, role, password_hash, must_change_password, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,1,datetime('now','+8 hours'),datetime('now','+8 hours'))")
-            .run(row['姓名'], row['邮箱']||'', row['手机']||'', row['工号']||'', row['职位']||'', row['部门ID'] ? Number(row['部门ID']) : null, 'user', hashPassword('123456'));
+            .run(row['姓名'], row['邮箱']||'', row['手机']||'', row['工号']||'', row['职位']||'', row['部门ID'] ? Number(row['部门ID']) : null, 'user', hashPassword(row['密码']));
           imported++;
         } catch(e) { errors.push(`第${i+2}行(${row['姓名']}): ${e.message}`); }
       }
@@ -317,9 +325,12 @@ router.post('/batch-import', (req, res) => {
       for (let i = 0; i < users.length; i++) {
         const u = users[i];
         if (!u.name) { errors.push(`第${i+1}行: 姓名不能为空`); continue; }
+        // 2026-12-08：JSON 批量导入同样要求显式 password 字段，取消隐式默认 123456
+        const jsonPwErr = passwordPolicyError(u.password);
+        if (jsonPwErr) { errors.push(`第${i+1}行(${u.name}): ${jsonPwErr}`); continue; }
         try {
           db.prepare('INSERT INTO users (name, email, phone, department_id, job_number, position, role, password_hash, must_change_password) VALUES (?,?,?,?,?,?,?,?,1)')
-            .run(u.name, u.email||'', u.phone||'', u.department_id||null, u.job_number||'', u.position||'', 'user', hashPassword('123456'));
+            .run(u.name, u.email||'', u.phone||'', u.department_id||null, u.job_number||'', u.position||'', 'user', hashPassword(u.password));
           imported++;
         } catch(e) { errors.push(`第${i+1}行(${u.name}): ${e.message}`); }
       }
